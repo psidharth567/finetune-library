@@ -19,10 +19,19 @@ training:
   log_every_steps: 10
   benchmark_warmup_steps: 10
   benchmark_steps: 50
-lora: {rank: 32, alpha: 64, dropout: 0.0, expert_rank: 4}
-optimizer: {name: adamw, learning_rate: 0.0002}
-scheduler: {name: cosine, warmup_ratio: 0.03}
-distributed: {strategy: ddp}
+lora:
+  rank: 32
+  alpha: 64
+  dropout: 0.0
+  expert_rank: 4
+optimizer:
+  name: adamw
+  learning_rate: 0.0002
+scheduler:
+  name: cosine
+  warmup_ratio: 0.03
+distributed:
+  strategy: ddp
 runtime:
   backend: native
   attention: sdpa
@@ -31,4 +40,6 @@ runtime:
   experts: grouped_mm
   torch_compile: false
   gradient_checkpointing: true
-checkpoint: {save_every_steps: 0, save_final: false}
+checkpoint:
+  save_every_steps: 0
+  save_final: false

@@ -30,13 +30,14 @@ scheduler:
 distributed:
   strategy: ddp
 runtime:
-  backend: unsloth
+  backend: native
   attention: sdpa
   model_kernels: auto
   loss: fused_linear_cross_entropy
-  experts: eager
+  experts: auto
   torch_compile: false
   gradient_checkpointing: false
+  use_cache: false
 checkpoint:
   save_every_steps: 0
   save_final: true
