@@ -15,6 +15,40 @@ from finetune_library.registry import resolve_model
 from finetune_library.runtime import load_runtime
 
 
+def merge_adapter(adapter_model: nn.Module, *, tolerance: float = 0.01) -> nn.Module:
+    """Merge a LoRA adapter into its base model, applying a tied embedding adapter once.
+
+    When the embedding and LM head share one matrix, PEFT adds the same delta to it twice, once
+    per module. Separate the two for the merge, then check that they agree and tie them again.
+    """
+
+    def base_weights() -> tuple[nn.Module | None, nn.Module | None]:
+        model = cast(Any, adapter_model).get_base_model()
+        pair = (model.get_input_embeddings(), model.get_output_embeddings())
+        return tuple(m.get_base_layer() if hasattr(m, "get_base_layer") else m for m in pair)
+
+    source, head = base_weights()
+    tied = (
+        source is not None
+        and head is not None
+        and cast(Any, source).weight.untyped_storage().data_ptr()
+        == cast(Any, head).weight.untyped_storage().data_ptr()
+    )
+    if tied:
+        weight = cast(Any, head).weight
+        cast(Any, head).weight = nn.Parameter(weight.detach().clone(), requires_grad=False)
+    merged = cast(Any, adapter_model).merge_and_unload(safe_merge=True)
+    if tied:
+        embedding, output = merged.get_input_embeddings(), merged.get_output_embeddings()
+        error = float((embedding.weight.float() - output.weight.float()).abs().max().item())
+        if error > tolerance:
+            raise RuntimeError(f"tied embedding and LM head differ by {error:.6g} after merging")
+        output.weight = embedding.weight
+        for config in {id(c): c for c in (merged.config, merged.config.get_text_config())}.values():
+            config.tie_word_embeddings = True
+    return cast(nn.Module, merged)
+
+
 def _merge_moe_with_weight_check(
     adapter_model: nn.Module, *, tolerance: float = 0.01
 ) -> tuple[nn.Module, float]:
@@ -57,7 +91,7 @@ def _merge_moe_with_weight_check(
         delta = module.get_delta_weight("default").detach().to("cpu").float()
         snapshots.append((name, parameter_name, base, delta))
 
-    merged = cast(Any, adapter_model).merge_and_unload(safe_merge=True)
+    merged = merge_adapter(adapter_model)
     flat = dict(merged.named_parameters())
     worst = 0.0
     for name, parameter_name, base, delta in snapshots:
@@ -79,7 +113,7 @@ def _merge_moe_with_weight_check(
         raise RuntimeError(
             f"weight-level merge check failed; max abs err {worst:.6g} > {tolerance}"
         )
-    return cast(nn.Module, merged), worst
+    return merged, worst
 
 
 def merge_checkpoint(
@@ -168,8 +202,7 @@ def merge_checkpoint(
         ):
             adapter_logits = adapter_model(**inputs).logits[:, -1, :].float().cpu()
 
-        merged = cast(Any, adapter_model).merge_and_unload(safe_merge=True)
-        merged = cast(nn.Module, merged)
+        merged = merge_adapter(adapter_model)
         with (
             torch.inference_mode(),
             torch.autocast(

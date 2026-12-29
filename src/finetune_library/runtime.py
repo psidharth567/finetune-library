@@ -89,7 +89,7 @@ def _apply_liger_kernels(model: nn.Module, spec: ModelSpec) -> None:
     }
     if spec.key.startswith("qwen3-"):
         liger.apply_liger_kernel_to_qwen3(rope=True, swiglu=True, **common)
-    elif spec.key == "deepseek-r1-distill-llama-8b":
+    elif spec.layer_class == "LlamaDecoderLayer":
         liger.apply_liger_kernel_to_llama(rope=True, swiglu=True, **common)
     elif spec.key.startswith("olmo3-"):
         liger.apply_liger_kernel_to_olmo3(rope=True, swiglu=True, **common)
@@ -342,7 +342,7 @@ def load_runtime(
                 or spec.key.startswith("qwen3.5-")
                 or spec.key.startswith("gemma4-")
                 or spec.key.startswith(("olmo2-", "olmo3-"))
-                or spec.key == "deepseek-r1-distill-llama-8b"
+                or spec.layer_class == "LlamaDecoderLayer"
             )
             if liger_supported and importlib.util.find_spec("liger_kernel") is not None:
                 try:

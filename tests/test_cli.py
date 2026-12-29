@@ -52,16 +52,20 @@ def test_readme_config_is_valid() -> None:
         ExperimentConfig.model_validate(yaml.safe_load(block))
 
 
-def _run(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _run(
+    tmp_path: Path, *args: str, driver: str = "x86_64 Kernel Module  535.288.01"
+) -> subprocess.CompletedProcess[str]:
     fake = tmp_path / "bin"
     fake.mkdir()
     (fake / "docker").write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
     (fake / "docker").chmod(0o755)
+    (tmp_path / "nvidia").write_text(f"NVRM version: NVIDIA UNIX {driver}  Release\n")
     env = {k: v for k, v in os.environ.items() if k not in {"NODE", "DEV", "GPUS", "NNODES"}}
     env.update(
         PATH=f"{fake}:{os.environ['PATH']}",
         HF_HOME=str(tmp_path / "hf"),
         LOG=str(tmp_path / "run.log"),
+        NVIDIA_VERSION_FILE=str(tmp_path / "nvidia"),
     )
     return subprocess.run(["scripts/run.sh", *args], env=env, capture_output=True, text=True)
 
@@ -84,3 +88,19 @@ def test_run_script_rejects_a_missing_config_but_merge_needs_none(tmp_path: Path
     result = _run(tmp_path, "_", "merge", "--checkpoint", "a", "--output", "b")
     assert result.returncode == 0
     assert "finetune-lib merge --checkpoint a --output b" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("driver", "native"),
+    [
+        ("x86_64 Kernel Module  535.288.01", False),
+        ("x86_64 Kernel Module  580.95.05", True),
+        ("Open Kernel Module for x86_64  615.78.08", True),
+    ],
+)
+def test_run_script_drops_compat_libraries_on_new_drivers(
+    tmp_path: Path, driver: str, native: bool
+) -> None:
+    result = _run(tmp_path, EXAMPLE, "train", driver=driver)
+    assert result.returncode == 0, result.stderr
+    assert ("LD_LIBRARY_PATH=/usr/local/cuda/lib64" in result.stdout) is native

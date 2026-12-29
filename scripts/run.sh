@@ -210,7 +210,12 @@ INNER_SCRIPT_SQ="${INNER_SCRIPT//\'/\'\\\'\'}"
 run_cmd=$(cat <<CMD
 set -euo pipefail
 mkdir -p "${HF_HOME}" "${RUNTIME_HOME}/triton" "${RUNTIME_HOME}/inductor" "${RUNTIME_HOME}/uv" "${FINETUNE_LIBRARY_ROOT}/outputs"
-docker run ${DOCKER_ARGS_LINE} "${IMAGE}" bash -lc '${INNER_SCRIPT_SQ}' 2>&1 | tee "${LOG}"
+# The image prefers CUDA compatibility libraries, for datacenter drivers older than 570. Newer
+# drivers don't need them and fail with them, and GeForce cards don't support them.
+driver="\$(sed -n 's/^NVRM.* \([0-9][0-9][0-9]\)\.[0-9].*/\1/p' "${NVIDIA_VERSION_FILE:-/proc/driver/nvidia/version}" 2>/dev/null | head -1)"
+driver_args=()
+if [[ "\${driver:-0}" -ge 570 ]]; then driver_args=(-e LD_LIBRARY_PATH=/usr/local/cuda/lib64); fi
+docker run "\${driver_args[@]}" ${DOCKER_ARGS_LINE} "${IMAGE}" bash -lc '${INNER_SCRIPT_SQ}' 2>&1 | tee "${LOG}"
 CMD
 )
 

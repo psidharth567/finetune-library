@@ -1,0 +1,25 @@
+# A small run for one consumer GPU:  GPUS=0 scripts/run.sh configs/examples/qwen3-0.6b-sft.yaml
+# To use less memory, lower max_seq_length first.
+version: 1
+task: sft
+model: {name: qwen3-0.6b}
+data:
+  format: messages
+  path: data/dummy_sft.jsonl
+  packing: true
+training:
+  output_dir: outputs/qwen3-0.6b-sft
+  max_seq_length: 1024
+  per_device_batch_size: 1
+  gradient_accumulation_steps: 4
+  max_steps: 50
+  log_every_steps: 1
+lora: {rank: 16, alpha: 32}
+optimizer: {name: adamw, learning_rate: 2.0e-4}
+scheduler: {name: cosine, warmup_ratio: 0.03}
+distributed: {strategy: ddp}
+runtime:
+  backend: native
+  attention: sdpa
+  gradient_checkpointing: true
+checkpoint: {save_every_steps: 0, save_final: true}

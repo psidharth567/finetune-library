@@ -28,6 +28,18 @@ def test_all_model_profiles_are_strict_and_registered() -> None:
 
 def test_registry_contains_exact_production_set() -> None:
     assert {spec.repo_id for spec in unique_models()} == {
+        "Qwen/Qwen3-0.6B",
+        "Qwen/Qwen3-0.6B-Base",
+        "Qwen/Qwen3-1.7B",
+        "Qwen/Qwen3-1.7B-Base",
+        "Qwen/Qwen3-4B",
+        "Qwen/Qwen3-4B-Base",
+        "meta-llama/Llama-3.2-1B",
+        "meta-llama/Llama-3.2-1B-Instruct",
+        "meta-llama/Llama-3.2-3B",
+        "meta-llama/Llama-3.2-3B-Instruct",
+        "meta-llama/Llama-3.1-8B",
+        "meta-llama/Llama-3.1-8B-Instruct",
         "Qwen/Qwen3-8B",
         "Qwen/Qwen3-8B-Base",
         "Qwen/Qwen3-14B",

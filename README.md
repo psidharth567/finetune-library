@@ -1,10 +1,10 @@
 # finetune-library
 
-Fine-tune language models from 7B to 35B on one or more multi-GPU nodes, from a single YAML file.
+Fine-tune language models from 0.6B to 35B, on one GPU or many, from a single YAML file.
 
 - **Three tasks:** continued pretraining, supervised fine-tuning (SFT) and DPO.
 - **LoRA or full weights**, for dense and mixture-of-experts models.
-- **Tuned configs for 12 models**, with pinned revisions. Qwen3-8B trains at 98k tokens/s on 8x H100.
+- **Tuned configs for 12 larger models**, with pinned revisions. Qwen3-8B trains at 98k tokens/s on 8x H100.
 - **A prebuilt Docker image** with all the compiled kernels, so there is nothing to build.
 - **Standard outputs:** a PEFT adapter or a Hugging Face checkpoint that vLLM can serve.
 
@@ -12,12 +12,20 @@ Fine-tune language models from 7B to 35B on one or more multi-GPU nodes, from a 
 
 | To do this | You need |
 |---|---|
-| Train | Linux, Docker with the NVIDIA Container Toolkit, H100 or H200 GPUs |
+| Train | Linux, Docker with the NVIDIA Container Toolkit, an NVIDIA GPU with bf16 support (RTX 30 series, A100 or newer) |
 | Run the demo and tests | Python 3.12, no GPU |
 
-The configs are tuned for 8 GPUs with 80 GB, and also work on one: put `GPUS=0` in front of any
-`scripts/run.sh` command. The memory needed per GPU stays the same, so on one GPU use LoRA with a 7B to
-14B model. Qwen3.5-35B-A3B needs at least 4 GPUs.
+The configs in `configs/models/` are tuned for 8x H100 80 GB. For fewer GPUs, put `GPUS=0` (or `GPUS=0,1`)
+in front of any `scripts/run.sh` command. The memory needed per GPU stays the same, so pick a model that
+fits. On a consumer GPU, start with the 0.6B example:
+
+```bash
+GPUS=0 HF_HUB_OFFLINE=0 scripts/run.sh configs/examples/qwen3-0.6b-sft.yaml train
+```
+
+GeForce cards need driver 570 or newer. On GPUs other than H100 and H200, keep `runtime.attention: sdpa`,
+because some of the compiled kernels in the image are built only for those two. Qwen3.5-35B-A3B needs at
+least 4 GPUs.
 
 ## Quick start
 
@@ -87,11 +95,15 @@ pytest
 
 | Family | Registry keys |
 |---|---|
-| Qwen3 | `qwen3-8b`, `qwen3-14b`, `qwen3-32b` |
+| Qwen3 | `qwen3-0.6b`, `qwen3-1.7b`, `qwen3-4b`, `qwen3-8b` (each also with `-base`), `qwen3-14b`, `qwen3-32b` |
+| Llama 3 | `llama-3.2-1b`, `llama-3.2-3b`, `llama-3.1-8b` (each also with `-instruct`) |
 | Qwen3.5 (MoE) | `qwen3.5-35b-a3b` |
 | Gemma 4 | `gemma4-26b-a4b-it` (MoE), `gemma4-31b-it` |
 | OLMo 2 and 3 | `olmo2-1124-7b`, `olmo2-1124-13b`, `olmo3-1025-7b`, `olmo3-1125-32b`, `olmo3-32b-think-dpo` |
 | DeepSeek-R1-Distill | `deepseek-r1-distill-llama-8b` |
+
+Llama models are gated: accept the license on Hugging Face and set `HF_TOKEN`. The base models have no
+chat template, so use `text` or `prompt_completion` data with them.
 
 Other models need an entry in [`registry.py`](src/finetune_library/registry.py).
 
