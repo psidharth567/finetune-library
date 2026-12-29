@@ -15,7 +15,9 @@ Fine-tune language models from 7B to 35B on one or more multi-GPU nodes, from a 
 | Train | Linux, Docker with the NVIDIA Container Toolkit, H100 or H200 GPUs |
 | Run the demo and tests | Python 3.12, no GPU |
 
-The configs are tuned for 8 GPUs with 80 GB. Smaller models also run on fewer GPUs.
+The configs are tuned for 8 GPUs with 80 GB, and also work on one: put `GPUS=0` in front of any
+`scripts/run.sh` command. The memory needed per GPU stays the same, so on one GPU use LoRA with a 7B to
+14B model. Qwen3.5-35B-A3B needs at least 4 GPUs.
 
 ## Quick start
 
