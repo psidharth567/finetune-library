@@ -32,7 +32,9 @@ _DECODER_LAYER_CLASSES = {"Qwen3_5MoeDecoderLayer", "Qwen3_5DecoderLayer"}
 _last: tuple[torch.Tensor | None, tuple[torch.Tensor, torch.Tensor] | None] = (None, None)
 
 
-def packed_boundaries(position_ids: torch.Tensor | None) -> tuple[torch.Tensor, torch.Tensor] | None:
+def packed_boundaries(
+    position_ids: torch.Tensor | None,
+) -> tuple[torch.Tensor, torch.Tensor] | None:
     """Return ``(cu_seqlens int64, seq_idx int32 [1, L])`` for a packed row, else None.
 
     A new example starts wherever consecutive positions do not increase by
@@ -106,7 +108,9 @@ def patch_linear_attention_for_packing(model: nn.Module) -> int:
         gdn = layer.linear_attn
         if getattr(gdn, "_packing_patched", False):
             continue
-        if gdn.causal_conv1d_fn is None or getattr(gdn.chunk_gated_delta_rule, "__name__", "").startswith("torch_"):
+        if gdn.causal_conv1d_fn is None or getattr(
+            gdn.chunk_gated_delta_rule, "__name__", ""
+        ).startswith("torch_"):
             raise RuntimeError(
                 "packed sequences on gated-delta-net layers need the causal-conv1d and "
                 "flash-linear-attention kernels (the torch fallback cannot isolate examples)"

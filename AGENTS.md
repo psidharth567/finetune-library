@@ -1,6 +1,6 @@
 # finetune-lib — Agent instructions
 
-LoRA CPT/SFT/DPO toolkit. This is a standalone repo — all paths below are
+CPT, SFT and DPO, with LoRA or full fine-tuning. All paths below are
 relative to the repo root.
 
 ## Toolkit location
@@ -163,7 +163,7 @@ torchrun --nproc-per-node 8 tests/multigpu/ep_gradcheck.py 4 native
 `<cache_dir>/models--org--name` layout (note: **not** `<cache_dir>/hub/...`).
 Registry models resolve at their pinned revision; `HF_HUB_OFFLINE=1` inside
 the container fails loudly on a missing revision instead of downloading. An
-optional `TOOLKIT_WEIGHTS` env var can point at a flat dir of `<ModelName>/`
+optional `FINETUNE_WEIGHTS_DIR` env var can point at a flat dir of `<ModelName>/`
 weights instead, only used if set.
 
 ## Agent workflow
@@ -235,7 +235,7 @@ use `text` / `prompt_completion` / `alpaca`, or set `model.chat_template` for
 
 `task: dpo` + `data.format: preference` runs offline DPO on
 `{"prompt", "chosen", "rejected"}` rows (strings or message lists; Olmo/Tulu
-layouts load as-is). See README "DPO" and `configs/examples/qwen3-8b-dpo.yaml`.
+layouts load as-is). See `docs/training.md` and `configs/examples/qwen3-8b-dpo.yaml`.
 The reference is the base model (adapter disabled, no grad); a fresh adapter
 must log step-1 `loss` = 0.6931472 and `rewards_margin` = 0. Treat any other
 value as a bug. Pairs are never truncated (`dropped_overlength` in

@@ -206,7 +206,11 @@ def initialize_distributed(
     if strategy == DistributedStrategy.AUTO:
         # Full fine-tuning replicates nothing it can shard: a DDP replica of a
         # 13B model with fp32 master weights and Adam states needs ~220 GB.
-        strategy = DistributedStrategy.FSDP if full_finetune and world_size > 1 else spec.preferred_strategy
+        strategy = (
+            DistributedStrategy.FSDP
+            if full_finetune and world_size > 1
+            else spec.preferred_strategy
+        )
     if world_size == 1 and strategy == DistributedStrategy.DDP:
         # A registry DDP default should still permit a one-GPU development run.
         shard_size, replicate_size = 1, 1
@@ -462,9 +466,11 @@ def wrap_model(
     )
     shard_units: list[nn.Module] = []
     for layer in layers:
-        layer_parameters = set(layer.parameters())
-        layer_ignored = ignored.intersection(layer_parameters)
-        units = _layer_shard_units(layer, spec) if spec.moe and context.expert_parallel_size > 1 else [layer]
+        units = (
+            _layer_shard_units(layer, spec)
+            if spec.moe and context.expert_parallel_size > 1
+            else [layer]
+        )
         for unit in units:
             if context.expert_parallel_size > 1 and is_expert_unit(unit):
                 continue

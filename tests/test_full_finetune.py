@@ -1,5 +1,6 @@
 """Full fine-tuning (lora: null): config rules, linear schedule, fp32 master upcast, DPO with a frozen
 reference copy, and the full-model checkpoint (HF export + per-rank resume state)."""
+
 from __future__ import annotations
 
 import copy
@@ -97,7 +98,10 @@ def test_master_dtype_upcast_on_single_process_keeps_values() -> None:
     model = tiny_llama()
     before = {name: p.detach().clone() for name, p in model.named_parameters()}
     wrapped = wrap_model(
-        model, context(), tiny_spec(), ExperimentConfig.model_validate(raw()).distributed,
+        model,
+        context(),
+        tiny_spec(),
+        ExperimentConfig.model_validate(raw()).distributed,
         master_dtype=torch.float32,
     )
     for name, parameter in wrapped.named_parameters():
@@ -115,7 +119,9 @@ def test_full_dpo_reference_copy_starts_at_ln2_and_matches_independent_path() ->
     model = PreferenceModel(policy, PreferenceConfig(beta=0.5), reference_model=reference)
     model.train()
     assert not reference.training
-    assert model(**batch, num_items_in_batch=count).loss.item() == pytest.approx(math.log(2), abs=1e-6)
+    assert model(**batch, num_items_in_batch=count).loss.item() == pytest.approx(
+        math.log(2), abs=1e-6
+    )
 
     with torch.no_grad():  # move the policy away from the frozen reference
         for parameter in policy.parameters():
@@ -145,10 +151,14 @@ def test_reference_model_must_be_frozen() -> None:
 
 
 def test_full_checkpoint_exports_hf_model_and_resumes_shards(tmp_path: Path) -> None:
-    config = ExperimentConfig.model_validate(raw(training={"output_dir": str(tmp_path), "max_seq_length": 64}))
+    config = ExperimentConfig.model_validate(
+        raw(training={"output_dir": str(tmp_path), "max_seq_length": 64})
+    )
     hf_model = tiny_llama()
     training_model = build_training_model(hf_model, "auto")
-    model = wrap_model(training_model, context(), tiny_spec(), config.distributed, master_dtype=torch.float32)
+    model = wrap_model(
+        training_model, context(), tiny_spec(), config.distributed, master_dtype=torch.float32
+    )
     assert policy_model(model) is hf_model
     optimizer = build_optimizer(model, config.optimizer)
     scheduler = build_scheduler(optimizer, config.scheduler, total_steps=4)
@@ -158,8 +168,16 @@ def test_full_checkpoint_exports_hf_model_and_resumes_shards(tmp_path: Path) -> 
     scheduler.step()
 
     checkpoint = save_checkpoint(
-        model=model, tokenizer=FakeTokenizer(), optimizer=optimizer, scheduler=scheduler,
-        config=config, context=context(), step=1, epoch=0, batch_in_epoch=1, metadata={"test": True},
+        model=model,
+        tokenizer=FakeTokenizer(),
+        optimizer=optimizer,
+        scheduler=scheduler,
+        config=config,
+        context=context(),
+        step=1,
+        epoch=0,
+        batch_in_epoch=1,
+        metadata={"test": True},
     )
     assert not (checkpoint / "adapter_model.safetensors").exists()
     saved_config = json.loads((checkpoint / "config.json").read_text())
@@ -176,9 +194,16 @@ def test_full_checkpoint_exports_hf_model_and_resumes_shards(tmp_path: Path) -> 
         reloaded.lm_head.weight, hf_model.lm_head.weight.to(torch.bfloat16).to(reloaded.dtype)
     )
 
-    fresh = wrap_model(build_training_model(tiny_llama(), "auto"), context(), tiny_spec(),
-                       config.distributed, master_dtype=torch.float32)
+    fresh = wrap_model(
+        build_training_model(tiny_llama(), "auto"),
+        context(),
+        tiny_spec(),
+        config.distributed,
+        master_dtype=torch.float32,
+    )
     load_full_model_state(fresh, checkpoint, context())
-    for (name, a), (_, b) in zip(policy_model(fresh).named_parameters(), hf_model.named_parameters(), strict=True):
+    for (name, a), (_, b) in zip(
+        policy_model(fresh).named_parameters(), hf_model.named_parameters(), strict=True
+    ):
         assert a.dtype == torch.float32
         torch.testing.assert_close(a, b, rtol=0, atol=0, msg=name)

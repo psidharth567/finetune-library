@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import pytest
-
 from finetune_library.moe_parallel import build_moe_layout
 
 

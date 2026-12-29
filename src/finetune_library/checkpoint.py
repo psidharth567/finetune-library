@@ -87,9 +87,9 @@ def save_adapter(
 def policy_model(model: nn.Module) -> nn.Module:
     """The trained Hugging Face model inside DDP / TrainingModel / PreferenceModel."""
 
-    inner = model.module if hasattr(model, "module") and isinstance(
-        getattr(model, "module"), nn.Module
-    ) else model
+    inner = (
+        model.module if hasattr(model, "module") and isinstance(model.module, nn.Module) else model
+    )
     return cast(nn.Module, getattr(inner, "peft_model", inner))
 
 
@@ -172,7 +172,9 @@ def _local_trainable_state(model: nn.Module) -> dict[str, torch.Tensor]:
     return state
 
 
-def load_full_model_state(model: nn.Module, checkpoint: str | Path, context: DistributedContext) -> None:
+def load_full_model_state(
+    model: nn.Module, checkpoint: str | Path, context: DistributedContext
+) -> None:
     """Restore this rank's trainable-parameter shards saved by save_checkpoint."""
 
     path = Path(checkpoint) / f"model_state_rank{context.rank:05d}.pt"

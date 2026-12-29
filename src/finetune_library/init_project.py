@@ -5,15 +5,8 @@ from typing import Any
 
 import yaml
 
-from finetune_library.config import DataFormat, RuntimeBackend, Task
+from finetune_library.config import DataFormat, Task
 from finetune_library.registry import resolve_model
-
-
-def _default_runtime_backend(model_name: str) -> str:
-    spec = resolve_model(model_name)
-    if spec.unsloth_compatible and spec.preferred_strategy.value == "ddp":
-        return RuntimeBackend.UNSLOTH.value
-    return RuntimeBackend.NATIVE.value
 
 
 def _default_data_format(task: Task) -> DataFormat:
@@ -45,7 +38,6 @@ def scaffold_project_config(
         directory.mkdir(parents=True, exist_ok=True)
 
     resolved_format = str(data_format or _default_data_format(task))
-    runtime_backend = _default_runtime_backend(model_name)
 
     spec = resolve_model(model_name)
     lr = spec.recommended_lr_cpt if task == Task.CPT else spec.recommended_lr_sft
@@ -53,7 +45,7 @@ def scaffold_project_config(
         lr = spec.recommended_lr_sft / 10
     # Hard-optimized defaults: liger auto, fused loss, grouped_mm for MoE, no ckpt where memory-safe (<=26B)
     is_large = "32b" in model_name.lower() or "31b" in model_name.lower()
-    grad_ckpt = True if is_large else False
+    grad_ckpt = is_large
     experts_default = "grouped_mm" if spec.moe else "auto"
     # Use native backend for hard wins (liger incompatible with unsloth)
     hard_backend = "native"

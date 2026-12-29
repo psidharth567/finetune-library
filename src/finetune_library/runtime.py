@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
-from dataclasses import dataclass
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
@@ -150,17 +150,19 @@ def _load_native(
         if cached_snapshot is not None:
             snap = Path(cached_snapshot)
             has_weights = (
-                any(snap.glob("model*.safetensors"))
-                or (snap / "pytorch_model.bin").exists()
+                any(snap.glob("model*.safetensors")) or (snap / "pytorch_model.bin").exists()
             )
             if not has_weights:
                 cached_snapshot = None
         if cached_snapshot is None:
             # Optional flat local-weights directory (e.g. /weights/<ModelName>),
-            # used only when TOOLKIT_WEIGHTS is set explicitly.
-            toolkit_weights = os.environ.get("TOOLKIT_WEIGHTS")
-            if toolkit_weights:
-                cand = Path(toolkit_weights) / spec.repo_id.split("/")[-1]
+            # used only when FINETUNE_WEIGHTS_DIR is set explicitly.
+            # TOOLKIT_WEIGHTS is the name used up to 1.4.0 (and set in that image).
+            weights_dir = os.environ.get("FINETUNE_WEIGHTS_DIR") or os.environ.get(
+                "TOOLKIT_WEIGHTS"
+            )
+            if weights_dir:
+                cand = Path(weights_dir) / spec.repo_id.split("/")[-1]
                 if cand.exists() and any(cand.glob("model*.safetensors")):
                     cached_snapshot = str(cand)
         model_source = cached_snapshot or spec.repo_id
@@ -283,10 +285,7 @@ def _load_unsloth(
 
     # A local snapshot avoids eight ranks independently probing the Hub and
     # makes production launches immune to API rate limits.
-    model_name = (
-        _cached_snapshot(spec.repo_id, revision, config.model.cache_dir)
-        or spec.repo_id
-    )
+    model_name = _cached_snapshot(spec.repo_id, revision, config.model.cache_dir) or spec.repo_id
 
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=model_name,
@@ -373,11 +372,15 @@ def load_runtime(
         model_kernels=model_kernels,
     )
 
-def _maybe_compile_grouped_moe(model: nn.Module, mode: str, *, expert_parallel_size: int = 1, enabled: bool = True) -> None:
+
+def _maybe_compile_grouped_moe(
+    model: nn.Module, mode: str, *, expert_parallel_size: int = 1, enabled: bool = True
+) -> None:
     if expert_parallel_size > 1 or not enabled:
         return
     try:
         import finetune_library.lora as lora_mod
+
         orig = getattr(lora_mod, "_grouped_linear", None)
         if orig is not None and not getattr(orig, "_is_compiled", False):
             try:
@@ -414,6 +417,7 @@ def maybe_compile(
         pass
     try:
         import torch._inductor.config as inductor_config  # type: ignore[import-untyped]
+
         uses_grouped_mm = config.runtime.experts == "grouped_mm"
         # torch._grouped_mm inside inductor cudagraphs fails stride checks on
         # Gemma MoE (reduce-overhead mode). Keep compile but disable cudagraphs.

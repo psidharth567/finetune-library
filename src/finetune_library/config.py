@@ -380,7 +380,10 @@ class ExperimentConfig(StrictModel):
             )
         if self.data.default_max_length is not None and self.data.length_policy == "global":
             raise ValueError("data.default_max_length requires length_policy != global")
-        if self.data.packing_isolation == "attention" and self.runtime.attention == "flex_attention":
+        if (
+            self.data.packing_isolation == "attention"
+            and self.runtime.attention == "flex_attention"
+        ):
             # Isolation is driven by position_ids restarting at 0 in a padding-free
             # batch: flash attention turns that into varlen cu_seqlens, sdpa/eager
             # into a block-diagonal causal mask (transformers masking_utils). flex

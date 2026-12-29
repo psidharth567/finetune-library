@@ -4,7 +4,10 @@ import argparse
 import importlib
 import json
 import os
+import sys
 from pathlib import Path
+
+import yaml
 
 from finetune_library.config import DataFormat, ExperimentConfig, RuntimeBackend, Task
 from finetune_library.init_project import scaffold_project_config
@@ -17,7 +20,7 @@ def _config_parser(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="finetune-lib",
-        description="Cross-project CPT, SFT, and DPO LoRA trainer",
+        description="Continued pretraining, SFT and DPO for language models",
     )
     subcommands = parser.add_subparsers(dest="command", required=True)
     _config_parser(subcommands.add_parser("train", help="Run CPT, SFT, or DPO"))
@@ -61,10 +64,27 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _load_config(path: str, *, needs_data: bool = False) -> ExperimentConfig:
+    """Load a config, turning mistakes in it into one readable error (exit code 2).
+
+    ``needs_data`` also requires the raw data file. Training doesn't: it can reuse prepared data.
+    """
+    try:
+        config = ExperimentConfig.from_yaml(path)
+        if needs_data and config.data.path and not Path(config.data.path).exists():
+            raise FileNotFoundError(f"data.path does not exist: {config.data.path}")
+        return config
+    except (FileNotFoundError, ValueError, yaml.YAMLError) as error:
+        if os.environ.get("FINETUNE_DEBUG") == "1":
+            raise
+        print(f"error in {path}: {error}", file=sys.stderr)
+        raise SystemExit(2) from None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "train":
-        config = ExperimentConfig.from_yaml(args.config)
+        config = _load_config(args.config)
         if config.runtime.backend == RuntimeBackend.UNSLOTH:
             importlib.import_module("unsloth")
         from finetune_library.trainer import run_training
@@ -72,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         run_training(config)
         return 0
     if args.command == "benchmark":
-        config = ExperimentConfig.from_yaml(args.config)
+        config = _load_config(args.config)
         if config.runtime.backend == RuntimeBackend.UNSLOTH:
             importlib.import_module("unsloth")
         from finetune_library.trainer import run_training
@@ -87,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         from finetune_library.data import prepare_to_disk
         from finetune_library.registry import resolve_model
 
-        config = ExperimentConfig.from_yaml(args.config)
+        config = _load_config(args.config, needs_data=True)
         spec = resolve_model(config.model.name)
         tokenizer = AutoTokenizer.from_pretrained(
             spec.repo_id,

@@ -41,7 +41,9 @@ def _can_use_fused_adamw(parameters: list[nn.Parameter], requested: bool) -> boo
     return True
 
 
-def build_optimizer(model: nn.Module, config: OptimizerConfig, effective_lr: float | None = None) -> torch.optim.Optimizer:
+def build_optimizer(
+    model: nn.Module, config: OptimizerConfig, effective_lr: float | None = None
+) -> torch.optim.Optimizer:
     """Build an unmodified, standard optimizer over the trainable parameters (LoRA or full)."""
 
     parameters = _trainable_parameters(model)

@@ -50,10 +50,7 @@ def main() -> None:
             "data": config.data.model_copy(update={"drop_remainder": False}),
             "training": config.training.model_copy(
                 update={
-                    "output_dir": (
-                        args.output_dir
-                        or f"outputs/validation-{config.model.name}"
-                    ),
+                    "output_dir": (args.output_dir or f"outputs/validation-{config.model.name}"),
                     "max_seq_length": args.sequence_length,
                     "per_device_batch_size": 1,
                     "gradient_accumulation_steps": 1,

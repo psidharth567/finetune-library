@@ -1,8 +1,10 @@
 [project]
 name = "finetune-lib"
 version = "1.4.0"
-description = "Cross-project LoRA toolkit for continual pretraining and SFT"
+description = "CPT, SFT and DPO for dense and MoE language models: LoRA or full fine-tuning on DDP, FSDP and expert parallelism"
 readme = "README.md"
+license = "Apache-2.0"
+authors = [{ name = "Sidharth Pulipaka" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "torch==2.11.0",
@@ -75,6 +77,12 @@ extend-exclude = [
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+# E501: the formatter owns line length. The rest are style preferences.
+ignore = ["E501", "B905", "SIM102", "SIM103", "SIM105"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B007"]
+"tests/multigpu/*" = ["E731", "E741", "SIM115"]  # one-off GPU parity checks
 
 [tool.mypy]
 python_version = "3.12"

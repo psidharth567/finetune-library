@@ -12,7 +12,7 @@ cd "${FINETUNE_LIBRARY_ROOT}"
 # Only source a host .venv when we are actually running on the host. Inside
 # the container (DEV=1 scripts/run.sh bind-mounts live source over
 # /opt/toolkit/finetune-library, which is the same host path as
-# FINETUNE_LIBRARY_ROOT), /projects is mounted read/write, so a .venv built
+# FINETUNE_LIBRARY_ROOT), the checkout is mounted read/write, so a .venv built
 # for the *host* python/torch install is visible here too -- sourcing it
 # would silently swap the container's own python/torch for an
 # incompatible host build. /.dockerenv only exists inside a container.

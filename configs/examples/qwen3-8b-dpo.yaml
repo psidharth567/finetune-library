@@ -1,4 +1,4 @@
-# Offline DPO on preference pairs (see README "DPO").
+# Offline DPO on preference pairs (see docs/training.md).
 # Rows: {"prompt": str | messages, "chosen": str | messages, "rejected": str | messages}.
 # Tulu/Olmo preference sets (chosen/rejected as full [user, assistant] lists) load as-is.
 version: 1

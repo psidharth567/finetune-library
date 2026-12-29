@@ -54,13 +54,11 @@ def _assert_bf16_gradient_close(
     difference = actual - expected
     relative_rms = float(
         (
-            difference.square().mean().sqrt()
-            / expected.square().mean().sqrt().clamp_min(1e-8)
+            difference.square().mean().sqrt() / expected.square().mean().sqrt().clamp_min(1e-8)
         ).detach()
     )
     assert relative_rms < relative_rms_limit, (
-        f"{name}: relative_rms={relative_rms:.6f} "
-        f"max_abs={float(difference.abs().max()):.6f}"
+        f"{name}: relative_rms={relative_rms:.6f} max_abs={float(difference.abs().max()):.6f}"
     )
 
 

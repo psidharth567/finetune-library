@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Callable
+from typing import Any
 
 import torch
 import torch.distributed as dist
@@ -98,7 +99,9 @@ class _AllToAllTokens(Function):
         ep_group: Any,
         ep_size: int,
         experts_per_rank: int,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, list[int], list[int], torch.Tensor]:
+    ) -> tuple[
+        torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, list[int], list[int], torch.Tensor
+    ]:
         device = hidden_states.device
         dest_rank = expert_ids // experts_per_rank
         perm = torch.argsort(dest_rank)
@@ -169,7 +172,9 @@ class _AllToAllTokens(Function):
         ]
         if split_grad:
             dist.all_to_all(recv_grad, split_grad, group=ctx.ep_group)
-        sorted_grad = torch.cat(recv_grad, dim=0) if recv_grad else grad_hidden.new_zeros(0, ctx.hidden_dim)
+        sorted_grad = (
+            torch.cat(recv_grad, dim=0) if recv_grad else grad_hidden.new_zeros(0, ctx.hidden_dim)
+        )
         grad_out = grad_hidden.new_zeros(ctx.num_tokens, ctx.hidden_dim)
         grad_out.index_add_(0, ctx.token_ids[ctx.perm], sorted_grad)
         # Routing weights are applied on the expert rank, so their gradient
@@ -177,10 +182,10 @@ class _AllToAllTokens(Function):
         # must travel back to the source rank as well.
         grad_weights = None
         if grad_recv_weights is not None and ctx.needs_input_grad[3]:
-            split_weight_grad = list(torch.split(grad_recv_weights.contiguous(), ctx.recv_sizes, dim=0))
-            recv_weight_grad = [
-                grad_recv_weights.new_zeros(size) for size in ctx.input_split_sizes
-            ]
+            split_weight_grad = list(
+                torch.split(grad_recv_weights.contiguous(), ctx.recv_sizes, dim=0)
+            )
+            recv_weight_grad = [grad_recv_weights.new_zeros(size) for size in ctx.input_split_sizes]
             if split_weight_grad:
                 dist.all_to_all(recv_weight_grad, split_weight_grad, group=ctx.ep_group)
             sorted_weight_grad = torch.cat(recv_weight_grad, dim=0)
@@ -208,7 +213,9 @@ class _CombineExpertOutputs(Function):
         split_output = list(torch.split(expert_output, recv_sizes, dim=0))
         recv_output = [expert_output.new_zeros(size, hidden_dim) for size in input_split_sizes]
         dist.all_to_all(recv_output, split_output, group=ep_group)
-        sorted_output = torch.cat(recv_output, dim=0) if recv_output else expert_output.new_zeros(0, hidden_dim)
+        sorted_output = (
+            torch.cat(recv_output, dim=0) if recv_output else expert_output.new_zeros(0, hidden_dim)
+        )
         # Local expert kernels already apply routing weights; only route outputs
         # back to their source tokens here. Assignment a = token * top_k + k, so
         # un-permuting and summing over k is a fixed-order (deterministic)
@@ -239,7 +246,11 @@ class _CombineExpertOutputs(Function):
         split_grad = list(torch.split(sorted_grad, ctx.input_split_sizes, dim=0))
         recv_grad = [sorted_grad.new_zeros(size, grad_final.shape[-1]) for size in ctx.recv_sizes]
         dist.all_to_all(recv_grad, split_grad, group=ctx.ep_group)
-        expert_grad = torch.cat(recv_grad, dim=0) if recv_grad else sorted_grad.new_zeros(0, grad_final.shape[-1])
+        expert_grad = (
+            torch.cat(recv_grad, dim=0)
+            if recv_grad
+            else sorted_grad.new_zeros(0, grad_final.shape[-1])
+        )
         return expert_grad, None, None, None, None, None, None, None, None, None, None
 
 

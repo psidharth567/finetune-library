@@ -12,9 +12,7 @@ class TrackingSession:
         self._active = False
         self._run = None
         self._watch_model = config.logging.wandb.watch_model
-        self._log_every = (
-            config.logging.wandb.log_every_steps or config.training.log_every_steps
-        )
+        self._log_every = config.logging.wandb.log_every_steps or config.training.log_every_steps
         if rank != 0 or not _wandb_should_run(config.logging):
             return
         import wandb

@@ -64,10 +64,7 @@ def test_qwen35_profile_uses_ep_fsdp_stack() -> None:
     assert config.runtime.torch_compile is False
 
     assert resolve_model("qwen3-8b").preferred_strategy == DistributedStrategy.DDP
-    assert (
-        resolve_model("gemma4-26b-a4b-it").preferred_strategy
-        == DistributedStrategy.DDP
-    )
+    assert resolve_model("gemma4-26b-a4b-it").preferred_strategy == DistributedStrategy.DDP
     for name in ("qwen3-32b", "olmo3-32b-think-dpo", "gemma4-31b-it"):
         spec = resolve_model(name)
         assert spec.preferred_strategy == DistributedStrategy.DDP
@@ -123,9 +120,7 @@ def test_cached_snapshot_keeps_snapshot_path(
         lambda *_args, **_kwargs: str(config_link),
     )
 
-    assert _cached_snapshot("owner/model", "a" * 40, str(tmp_path)) == str(
-        snapshot.absolute()
-    )
+    assert _cached_snapshot("owner/model", "a" * 40, str(tmp_path)) == str(snapshot.absolute())
 
 
 def test_base_models_without_chat_template_fail_loudly_for_chat_formats() -> None:

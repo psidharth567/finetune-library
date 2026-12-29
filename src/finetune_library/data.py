@@ -312,7 +312,11 @@ def _chunk_row(
     if not ids:
         return
     if not chunk_long_examples or len(ids) <= max_length:
-        yield {"input_ids": ids[:max_length], "labels": labels[:max_length]} if len(ids) > max_length else row
+        yield (
+            {"input_ids": ids[:max_length], "labels": labels[:max_length]}
+            if len(ids) > max_length
+            else row
+        )
         if len(ids) > max_length and chunk_strategy == "truncate":
             # truncate already handled
             pass
@@ -410,9 +414,7 @@ def iter_packed_rows(
         labels_buffer: list[int] = []
         pos_buffer: list[int] = []
         seg_buffer: list[int] = []
-        seg_id_counter = 0
-        for row in chunked:
-            seg_id_counter += 1
+        for seg_id_counter, row in enumerate(chunked, start=1):
             seg_len = len(row["input_ids"])
             pos = list(range(seg_len))
             ids_buffer.extend(row["input_ids"])
@@ -718,7 +720,6 @@ def prepare_to_disk(
     chunked_count = 0
     packed_windows = 0
     dropped_short = 0
-    dropped_remainder = 0
     total_tokens = 0
     max_len = config.training.max_seq_length
 
@@ -752,9 +753,17 @@ def prepare_to_disk(
             raw_count += 1
             if len(tok["input_ids"]) > max_len:
                 truncated_count += 1
-            if config.data.require_full_seq_length and len(tok["input_ids"]) < max_len and not config.data.packing:
+            if (
+                config.data.require_full_seq_length
+                and len(tok["input_ids"]) < max_len
+                and not config.data.packing
+            ):
                 dropped_short += 1
-            if config.data.chunk_long_examples and len(tok["input_ids"]) > max_len and config.data.chunk_strategy == "sliding_window":
+            if (
+                config.data.chunk_long_examples
+                and len(tok["input_ids"]) > max_len
+                and config.data.chunk_strategy == "sliding_window"
+            ):
                 # chunked count estimate
                 step = max_len - config.data.chunk_overlap if config.data.chunk_overlap else max_len
                 if step > 0:
@@ -788,7 +797,9 @@ def prepare_to_disk(
     )
     # Also write a human-readable summary
     summary_path = destination / "prep_stats.json"
-    summary_path.write_text(json.dumps(metadata["stats"], indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    summary_path.write_text(
+        json.dumps(metadata["stats"], indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
     print(f"prepare-data stats: {json.dumps(metadata['stats'], sort_keys=True)}")
     return destination
 
@@ -850,7 +861,13 @@ def load_prepared(path: str | Path, required_columns: Sequence[str] = ("input_id
 
 
 class CausalCollator:
-    def __init__(self, tokenizer: Any, max_length: int, pad_to_multiple_of: int = 8, packing_isolation: str = "none") -> None:
+    def __init__(
+        self,
+        tokenizer: Any,
+        max_length: int,
+        pad_to_multiple_of: int = 8,
+        packing_isolation: str = "none",
+    ) -> None:
         pad = _special_id(tokenizer, "pad_token_id")
         if pad is None:
             pad = _special_id(tokenizer, "eos_token_id")
@@ -880,7 +897,11 @@ class CausalCollator:
             ids = [int(t) for t in row["input_ids"][: self.max_length]]
             labels = [int(t) for t in row["labels"][: self.max_length]]
             raw_pos = row.get("position_ids")
-            pos = [int(p) for p in raw_pos[: len(ids)]] if raw_pos is not None else list(range(len(ids)))
+            pos = (
+                [int(p) for p in raw_pos[: len(ids)]]
+                if raw_pos is not None
+                else list(range(len(ids)))
+            )
             if pos and pos[0] != 0:
                 offset = pos[0]
                 index = 0

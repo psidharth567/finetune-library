@@ -175,8 +175,7 @@ def test_gemma_moe_uses_expert_rank_for_routed_and_shared_experts(
     assert gradients and all(gradient is not None for gradient in gradients)
     assert all(torch.isfinite(gradient).all() for gradient in gradients)
     expected_tied_gradients = [
-        source.grad.detach().clone() + tied.grad.detach().T
-        for source, tied in tied_pairs
+        source.grad.detach().clone() + tied.grad.detach().T for source, tied in tied_pairs
     ]
     consolidate_tied_lora_gradients(peft_model)
     for (source, tied), expected in zip(

@@ -44,7 +44,10 @@ def _per_doc_logits(model: torch.nn.Module, batch: dict[str, torch.Tensor]) -> t
     ids, pos = batch["input_ids"][0], batch["position_ids"][0]
     starts = (pos == 0).nonzero().flatten().tolist() + [len(pos)]
     return torch.cat(
-        [model(input_ids=ids[a:b][None], use_cache=False).logits[0] for a, b in zip(starts, starts[1:])]
+        [
+            model(input_ids=ids[a:b][None], use_cache=False).logits[0]
+            for a, b in zip(starts, starts[1:])
+        ]
     ).float()
 
 
@@ -53,8 +56,13 @@ def _llama(attn: str) -> torch.nn.Module:
 
     torch.manual_seed(0)
     cfg = LlamaConfig(
-        vocab_size=128, hidden_size=64, intermediate_size=128, num_hidden_layers=2,
-        num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=64,
+        vocab_size=128,
+        hidden_size=64,
+        intermediate_size=128,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        max_position_embeddings=64,
     )
     model = LlamaForCausalLM(cfg).cuda().to(torch.bfloat16).eval()
     model.set_attn_implementation(attn)
@@ -69,9 +77,15 @@ def test_dense_packed_matches_per_example(attn: str) -> None:
     model = _llama(attn)
     batch = _packed_batch(_docs(128))
     with torch.no_grad():
-        packed = model(input_ids=batch["input_ids"], position_ids=batch["position_ids"], use_cache=False).logits[0].float()
+        packed = (
+            model(input_ids=batch["input_ids"], position_ids=batch["position_ids"], use_cache=False)
+            .logits[0]
+            .float()
+        )
         reference = _per_doc_logits(model, batch)
-        leaky = model(input_ids=batch["input_ids"], use_cache=False).logits[0].float()  # no position_ids: one long doc
+        leaky = (
+            model(input_ids=batch["input_ids"], use_cache=False).logits[0].float()
+        )  # no position_ids: one long doc
     torch.testing.assert_close(packed, reference, atol=3e-2, rtol=3e-2)
     assert (leaky - reference).abs().max() > 0.1  # the comparison is sensitive to leakage
 
@@ -82,11 +96,22 @@ def _qwen35(attn: str) -> torch.nn.Module:
 
     torch.manual_seed(0)
     cfg = Qwen3_5MoeTextConfig(
-        vocab_size=256, hidden_size=128, num_hidden_layers=4, num_attention_heads=4,
-        num_key_value_heads=2, head_dim=32, linear_conv_kernel_dim=4, linear_key_head_dim=32,
-        linear_value_head_dim=32, linear_num_key_heads=2, linear_num_value_heads=4,
-        moe_intermediate_size=64, shared_expert_intermediate_size=64, num_experts=4,
-        num_experts_per_tok=2, max_position_embeddings=128,
+        vocab_size=256,
+        hidden_size=128,
+        num_hidden_layers=4,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=32,
+        linear_conv_kernel_dim=4,
+        linear_key_head_dim=32,
+        linear_value_head_dim=32,
+        linear_num_key_heads=2,
+        linear_num_value_heads=4,
+        moe_intermediate_size=64,
+        shared_expert_intermediate_size=64,
+        num_experts=4,
+        num_experts_per_tok=2,
+        max_position_embeddings=128,
         layer_types=["linear_attention", "full_attention", "linear_attention", "full_attention"],
     )
     cfg._attn_implementation = attn
@@ -110,11 +135,20 @@ def test_gated_delta_net_packed_matches_per_example(attn: str) -> None:
         unpatched = model(input_ids=ids, position_ids=pos, use_cache=False).logits[0].float()
         assert patch_linear_attention_for_packing(model) == 2
         packed = model(input_ids=ids, position_ids=pos, use_cache=False).logits[0].float()
-        single = model(input_ids=ids[:, :9], use_cache=False).logits[0].float()  # unpacked input passes through
+        single = (
+            model(input_ids=ids[:, :9], use_cache=False).logits[0].float()
+        )  # unpacked input passes through
     torch.testing.assert_close(packed, reference, atol=3e-2, rtol=3e-2)
     # Without the patch the GDN state leaks across examples (attention alone is isolated).
     assert (unpatched - reference).abs().max() > 0.1
-    torch.testing.assert_close(single, _per_doc_logits(model, {"input_ids": ids[:, :9], "position_ids": torch.arange(9, device="cuda")[None]}), atol=3e-2, rtol=3e-2)
+    torch.testing.assert_close(
+        single,
+        _per_doc_logits(
+            model, {"input_ids": ids[:, :9], "position_ids": torch.arange(9, device="cuda")[None]}
+        ),
+        atol=3e-2,
+        rtol=3e-2,
+    )
 
 
 @cuda
@@ -140,7 +174,9 @@ def test_gated_delta_net_packed_gradients_with_checkpointing() -> None:
             logits[:-1].float(), targets[1:], ignore_index=IGNORE_INDEX, reduction="sum"
         )
 
-    packed = grads(token_loss_sum(model(input_ids=ids, position_ids=pos, use_cache=False).logits[0], labels[0]))
+    packed = grads(
+        token_loss_sum(model(input_ids=ids, position_ids=pos, use_cache=False).logits[0], labels[0])
+    )
     starts = (pos[0] == 0).nonzero().flatten().tolist() + [pos.shape[1]]
     separate = grads(
         sum(

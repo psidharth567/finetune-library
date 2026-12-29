@@ -138,11 +138,7 @@ def _grouped_expert_delta(
     experts = wrapper.num_experts
     rank = weight_a.shape[0] // experts
     expert_a = weight_a.reshape(experts, rank, weight_a.shape[-1])
-    expert_b = (
-        weight_b.reshape(weight_b.shape[0], rank, experts)
-        .permute(2, 0, 1)
-        .contiguous()
-    )
+    expert_b = weight_b.reshape(weight_b.shape[0], rank, experts).permute(2, 0, 1).contiguous()
     # Hopper grouped GEMM requires byte-aligned matrix strides. Logical expert
     # ranks remain unchanged; zero-padding only supplies an aligned kernel view.
     padded_rank = ((rank + 7) // 8) * 8
@@ -279,6 +275,7 @@ def _install_active_expert_forward(
 
             if expert_parallel:
                 assert moe_layout is not None
+
                 def local_forward(
                     recv_hidden: torch.Tensor,
                     recv_expert_ids: torch.Tensor,
@@ -311,10 +308,7 @@ def _install_active_expert_forward(
             num_tokens, hidden_dim = x.shape
             top_k = top_k_index.shape[-1]
             token_index = (
-                torch.arange(num_tokens, device=x.device)
-                .unsqueeze(1)
-                .expand(-1, top_k)
-                .reshape(-1)
+                torch.arange(num_tokens, device=x.device).unsqueeze(1).expand(-1, top_k).reshape(-1)
             )
             expert_index = top_k_index.reshape(-1)
             permutation = torch.argsort(expert_index)
@@ -359,9 +353,7 @@ def _install_active_expert_forward(
             return final
 
     wrapper_class = (
-        GroupedGemmaExpertWrapper
-        if implementation == "grouped_mm"
-        else EagerGemmaExpertWrapper
+        GroupedGemmaExpertWrapper if implementation == "grouped_mm" else EagerGemmaExpertWrapper
     )
 
     installed = 0
@@ -380,11 +372,7 @@ def _install_active_expert_forward(
                 if moe_layout is not None and moe_layout.enabled:
                     replacement.forward = torch.compiler.disable(replacement.forward)  # type: ignore[method-assign]
                 parent_name, _, child_name = name.rpartition(".")
-                parent = (
-                    peft_model.get_submodule(parent_name)
-                    if parent_name
-                    else peft_model
-                )
+                parent = peft_model.get_submodule(parent_name) if parent_name else peft_model
                 setattr(parent, child_name, replacement)
                 installed += 1
     return installed
@@ -603,10 +591,7 @@ def _verify_tied_lora_storage(model: nn.Module) -> None:
         ),
     )
     for source, tied in pairs:
-        same_storage = (
-            source.untyped_storage().data_ptr()
-            == tied.untyped_storage().data_ptr()
-        )
+        same_storage = source.untyped_storage().data_ptr() == tied.untyped_storage().data_ptr()
         if not same_storage or source.shape != tied.T.shape:
             raise RuntimeError("PEFT failed to preserve tied embedding/head LoRA storage")
 

@@ -4,14 +4,6 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import torch
-import triton  # type: ignore[import-untyped]
-from liger_kernel.ops.cross_entropy import (  # type: ignore[import-untyped]
-    liger_cross_entropy_kernel,
-)
-from liger_kernel.ops.fused_linear_cross_entropy import (  # type: ignore[import-untyped]
-    MAX_FUSED_SIZE,
-)
-from liger_kernel.ops.utils import is_hip  # type: ignore[import-untyped]
 from torch import nn
 
 
@@ -35,6 +27,16 @@ class _FusedLoraLinearCrossEntropy(torch.autograd.Function):
         scaling: float,
         softcap: float | None,
     ) -> torch.Tensor:
+        # Imported here so the package (and the reference loss) works without Triton/CUDA.
+        import triton  # type: ignore[import-untyped]
+        from liger_kernel.ops.cross_entropy import (  # type: ignore[import-untyped]
+            liger_cross_entropy_kernel,
+        )
+        from liger_kernel.ops.fused_linear_cross_entropy import (  # type: ignore[import-untyped]
+            MAX_FUSED_SIZE,
+        )
+        from liger_kernel.ops.utils import is_hip  # type: ignore[import-untyped]
+
         tokens, hidden_size = hidden_states.shape
         vocab_size = base_weight.shape[0]
         block_size = min(MAX_FUSED_SIZE, triton.next_power_of_2(vocab_size))

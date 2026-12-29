@@ -11,6 +11,7 @@
 #   IMAGE             Docker image (default: ghcr.io/psidharth567/finetune-library:latest;
 #                      pulled automatically if not present locally)
 #   HF_HOME           HF cache root on the host (default: <repo>/.cache/huggingface)
+#   SHARED_DIR        Host dir to mount at the same path, e.g. a shared filesystem (optional)
 #   DATA_DIR          Extra host dir to bind-mount at /data (optional)
 #   EXTRA_MOUNTS      Extra `-v host:container[:ro]` args, space separated (optional)
 #   DEV               1 = bind-mount the live finetune-library source tree over
@@ -80,10 +81,10 @@ MOUNT_ARGS=(
   -v "${HF_HOME}:/cache"
   -v "${RUNTIME_HOME}:/runtime_home"
 )
-# Shared-filesystem convenience: if the host has /projects, mount it at the
-# same path so absolute data/output paths in configs resolve unchanged.
-if [[ -d /projects ]]; then
-  MOUNT_ARGS+=(-v "/projects:/projects")
+# Shared-filesystem convenience: mount SHARED_DIR at the same path so absolute
+# data/output paths in configs resolve unchanged.
+if [[ -n "${SHARED_DIR:-}" ]]; then
+  MOUNT_ARGS+=(-v "${SHARED_DIR}:${SHARED_DIR}")
 fi
 if [[ -n "${DATA_DIR}" ]]; then
   MOUNT_ARGS+=(-v "${DATA_DIR}:/data")
@@ -97,7 +98,19 @@ else
   MOUNT_ARGS+=(
     -v "${FINETUNE_LIBRARY_ROOT}/outputs:/opt/toolkit/finetune-library/outputs"
     -v "${FINETUNE_LIBRARY_ROOT}/.cache:/opt/toolkit/finetune-library/.cache"
+    -v "${FINETUNE_LIBRARY_ROOT}/data:/opt/toolkit/finetune-library/data:ro"
   )
+fi
+# The image has the configs of its own version baked in. Mount the caller's file,
+# so edited and new configs are used without rebuilding.
+CONFIG_ARG="${CONFIG}"
+if [[ -f "${CONFIG}" ]]; then
+  CONFIG_ABS="$(cd "$(dirname "${CONFIG}")" && pwd)/$(basename "${CONFIG}")"
+  CONFIG_ARG="/run-config/$(basename "${CONFIG}")"
+  MOUNT_ARGS+=(-v "${CONFIG_ABS}:${CONFIG_ARG}:ro")
+elif [[ "${SUBCOMMAND}" != "merge" ]]; then
+  echo "error: config not found: ${CONFIG}" >&2
+  exit 2
 fi
 if [[ -n "${EXTRA_MOUNTS}" ]]; then
   # shellcheck disable=SC2206
@@ -130,8 +143,6 @@ done < <(env | grep -E '^FINETUNE_[A-Z0-9_]+=' || true)
 if [[ -n "${HF_TOKEN:-}" ]]; then
   NCCL_ENV_ARGS+=(-e HF_TOKEN)
 fi
-
-CONFIG_ARG="${CONFIG}"
 
 # Number of processes for torchrun (train/benchmark): derived from GPUS if set,
 # else NPROC_PER_NODE, else 8 (matches scripts/production/launch-one-node.sh).
@@ -203,7 +214,7 @@ docker run ${DOCKER_ARGS_LINE} "${IMAGE}" bash -lc '${INNER_SCRIPT_SQ}' 2>&1 | t
 CMD
 )
 
-echo "[run] image=${IMAGE} node=${NODE:-<local:$(hostname)>} config=${CONFIG_ARG} subcommand=${SUBCOMMAND}"
+echo "[run] image=${IMAGE} node=${NODE:-<local:$(hostname)>} config=${CONFIG} subcommand=${SUBCOMMAND}"
 echo "[run] HF_HOME(host)=${HF_HOME}  log=${LOG}"
 
 # Write the generated command to a file and pipe that file's bytes verbatim

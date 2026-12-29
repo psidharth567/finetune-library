@@ -29,6 +29,12 @@ from finetune_library.data import (
     load_prepared,
     prepare_to_disk,
 )
+from finetune_library.distributed import (
+    DistributedContext,
+    initialize_distributed,
+    maybe_no_sync,
+    wrap_model,
+)
 from finetune_library.dpo import (
     PREFERENCE_COLUMNS,
     STAT_NAMES,
@@ -36,18 +42,16 @@ from finetune_library.dpo import (
     PreferenceModel,
     count_pairs,
 )
-from finetune_library.distributed import (
-    DistributedContext,
-    initialize_distributed,
-    maybe_no_sync,
-    wrap_model,
-)
 from finetune_library.logging_utils import EventLogger, setup_training_logger
 from finetune_library.lora import consolidate_tied_lora_gradients, inject_lora
-from finetune_library.moe_parallel import build_moe_layout, resolve_num_experts, slice_expert_parameters
 from finetune_library.loss import build_training_model
-from finetune_library.packed_linear_attention import patch_linear_attention_for_packing
+from finetune_library.moe_parallel import (
+    build_moe_layout,
+    resolve_num_experts,
+    slice_expert_parameters,
+)
 from finetune_library.optim import build_optimizer, build_scheduler
+from finetune_library.packed_linear_attention import patch_linear_attention_for_packing
 from finetune_library.registry import resolve_model
 from finetune_library.runtime import load_runtime, maybe_compile
 from finetune_library.tracking import TrackingSession
@@ -91,9 +95,7 @@ class PendingStepMetric:
             if isinstance(self.grad_norm, torch.Tensor)
             else self.grad_norm
         )
-        if not math.isfinite(loss) or (
-            grad_norm is not None and not math.isfinite(grad_norm)
-        ):
+        if not math.isfinite(loss) or (grad_norm is not None and not math.isfinite(grad_norm)):
             raise FloatingPointError(f"non-finite training state at step {self.step}")
         metric = {
             "step": self.step,
@@ -105,14 +107,10 @@ class PendingStepMetric:
             "step_seconds": step_seconds,
             "data_seconds": self.data_seconds,
             "peak_memory_gib": (
-                torch.cuda.max_memory_reserved(device) / 2**30
-                if device.type == "cuda"
-                else 0.0
+                torch.cuda.max_memory_reserved(device) / 2**30 if device.type == "cuda" else 0.0
             ),
             "peak_allocated_memory_gib": (
-                torch.cuda.max_memory_allocated(device) / 2**30
-                if device.type == "cuda"
-                else 0.0
+                torch.cuda.max_memory_allocated(device) / 2**30 if device.type == "cuda" else 0.0
             ),
             "warmup": self.warmup,
             "elapsed_seconds": time.perf_counter() - self.started_at,
@@ -190,7 +188,9 @@ def _make_loader(
     collate_fn: Any = (
         PreferenceCollator()
         if config.task == Task.DPO
-        else CausalCollator(tokenizer, config.training.max_seq_length, packing_isolation=config.packing_isolation())
+        else CausalCollator(
+            tokenizer, config.training.max_seq_length, packing_isolation=config.packing_isolation()
+        )
     )
     loader = DataLoader(
         dataset,
@@ -257,7 +257,11 @@ def _write_metric(
 def _debug_memory(context: DistributedContext, label: str) -> None:
     import os
 
-    if os.environ.get("FINETUNE_DEBUG_MEMORY") and context.is_main and context.device.type == "cuda":
+    if (
+        os.environ.get("FINETUNE_DEBUG_MEMORY")
+        and context.is_main
+        and context.device.type == "cuda"
+    ):
         print(
             f"[memory] {label}: allocated={torch.cuda.memory_allocated(context.device) / 2**30:.2f} GiB "
             f"peak={torch.cuda.max_memory_allocated(context.device) / 2**30:.2f} GiB",
@@ -267,9 +271,7 @@ def _debug_memory(context: DistributedContext, label: str) -> None:
 
 def run_training(config: ExperimentConfig, *, benchmark: bool = False) -> dict[str, Any]:
     spec = resolve_model(config.model.name)
-    context = initialize_distributed(
-        config.distributed, spec, full_finetune=config.full_finetune
-    )
+    context = initialize_distributed(config.distributed, spec, full_finetune=config.full_finetune)
     output_dir = Path(config.training.output_dir)
     logger = setup_training_logger(output_dir, config.logging, rank=context.rank)
     events = EventLogger(output_dir, config.logging, rank=context.rank)
@@ -293,7 +295,9 @@ def run_training(config: ExperimentConfig, *, benchmark: bool = False) -> dict[s
             # linear-attention (GDN) layers need the boundaries passed explicitly.
             patched = patch_linear_attention_for_packing(runtime.model)
             if patched and context.is_main:
-                logger.info("packed-sequence isolation: patched %s linear-attention layers", patched)
+                logger.info(
+                    "packed-sequence isolation: patched %s linear-attention layers", patched
+                )
         moe_layout = None
         if spec.moe and context.expert_parallel_size > 1:
             num_experts = resolve_num_experts(runtime.model, spec.num_experts)
@@ -359,7 +363,9 @@ def run_training(config: ExperimentConfig, *, benchmark: bool = False) -> dict[s
         _seed_everything(config.training.seed, context.rank)
         if context.is_main:
             output_dir.mkdir(parents=True, exist_ok=True)
-            (output_dir / ("finetune_audit.json" if config.full_finetune else "lora_audit.json")).write_text(
+            (
+                output_dir / ("finetune_audit.json" if config.full_finetune else "lora_audit.json")
+            ).write_text(
                 json.dumps(audit_dict, indent=2, sort_keys=True) + "\n",
                 encoding="utf-8",
             )
@@ -374,11 +380,20 @@ def run_training(config: ExperimentConfig, *, benchmark: bool = False) -> dict[s
             training_model = build_training_model(peft_model, config.runtime.loss)
         # For FSDP/HSDP, compile before sharding to avoid Dynamo tracing
         # FSDP's fully_shard hooks (HSDP hang). DDP can compile after wrap.
-        is_sharded = context.strategy in (context.strategy.HSDP, context.strategy.FSDP) if hasattr(context.strategy, "HSDP") else str(context.strategy) in ("hsdp", "fsdp")
+        is_sharded = (
+            context.strategy in (context.strategy.HSDP, context.strategy.FSDP)
+            if hasattr(context.strategy, "HSDP")
+            else str(context.strategy) in ("hsdp", "fsdp")
+        )
         # Use string check for robustness
         try:
             strat = str(context.strategy)
-            is_sharded = strat in ("hsdp", "fsdp", "DistributedStrategy.HSDP", "DistributedStrategy.FSDP")
+            is_sharded = strat in (
+                "hsdp",
+                "fsdp",
+                "DistributedStrategy.HSDP",
+                "DistributedStrategy.FSDP",
+            )
         except Exception:
             is_sharded = False
         if is_sharded and config.runtime.torch_compile:
@@ -403,7 +418,9 @@ def run_training(config: ExperimentConfig, *, benchmark: bool = False) -> dict[s
             )
         _debug_memory(context, "model wrapped")
         tracking.watch(model)
-        optimizer = build_optimizer(model, config.optimizer, effective_lr=config.effective_learning_rate())
+        optimizer = build_optimizer(
+            model, config.optimizer, effective_lr=config.effective_learning_rate()
+        )
 
         dataset = _prepare_dataset(config, runtime.tokenizer, context)
         loader, sampler = _make_loader(config, runtime.tokenizer, dataset, context)
@@ -504,9 +521,7 @@ def run_training(config: ExperimentConfig, *, benchmark: bool = False) -> dict[s
                     start_event = torch.cuda.Event(enable_timing=True)
                     end_event = torch.cuda.Event(enable_timing=True)
                     start_event.record()
-                local_loss_sum = torch.zeros(
-                    (), device=context.device, dtype=torch.float32
-                )
+                local_loss_sum = torch.zeros((), device=context.device, dtype=torch.float32)
                 local_preference_sums = (
                     torch.zeros(len(STAT_NAMES), device=context.device, dtype=torch.float32)
                     if dpo

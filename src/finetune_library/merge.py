@@ -62,13 +62,15 @@ def _merge_moe_with_weight_check(
     worst = 0.0
     for name, parameter_name, base, delta in snapshots:
         layer = layer_of(name)
-        cands = [
-            key
-            for key in flat
-            if f"layers.{layer}" in key and key.endswith(parameter_name) and "lora_" not in key
-        ] if layer is not None else [
-            key for key in flat if key.endswith(parameter_name) and "lora_" not in key
-        ]
+        cands = (
+            [
+                key
+                for key in flat
+                if f"layers.{layer}" in key and key.endswith(parameter_name) and "lora_" not in key
+            ]
+            if layer is not None
+            else [key for key in flat if key.endswith(parameter_name) and "lora_" not in key]
+        )
         if not cands:
             raise RuntimeError(f"merged model is missing target {name}.{parameter_name}")
         got = flat[cands[0]].detach().to("cpu").float()

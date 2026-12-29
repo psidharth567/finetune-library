@@ -51,7 +51,7 @@ def _worker(
     world_size: int,
     strategy: str,
     kwargs: dict,
-    result_queue: "mp.Queue",
+    result_queue: mp.Queue,
     spec: ModelSpec = _SPEC,
     port: int = 29511,
 ) -> None:
@@ -83,9 +83,7 @@ def _worker(
         context.close()
 
 
-def _run(
-    world_size: int, strategy: str, spec: ModelSpec = _SPEC, **kwargs: object
-) -> list[tuple]:
+def _run(world_size: int, strategy: str, spec: ModelSpec = _SPEC, **kwargs: object) -> list[tuple]:
     import socket
 
     with socket.socket() as probe:
@@ -112,7 +110,9 @@ def test_every_rank_gets_distinct_data_no_ep(strategy: str) -> None:
     results = _run(world_size, strategy)
     for rank, data_rank, data_size, reported_world_size, has_group, _, _ in results:
         assert data_rank == rank, f"rank {rank}: expected data_rank==rank, got {data_rank}"
-        assert data_size == world_size, f"rank {rank}: expected data_size==world_size, got {data_size}"
+        assert data_size == world_size, (
+            f"rank {rank}: expected data_size==world_size, got {data_size}"
+        )
         assert reported_world_size == world_size
         assert has_group
 
@@ -142,7 +142,15 @@ def test_fsdp_ep_mesh_is_2d_replicate_shard_and_every_rank_distinct() -> None:
 
     world_size = 8
     results = _run(world_size, "fsdp", spec=_MOE_SPEC, expert_parallel_size=4)
-    for rank, data_rank, data_size, reported_world_size, has_group, dp_shard_size, mesh_dims in results:
+    for (
+        rank,
+        data_rank,
+        data_size,
+        reported_world_size,
+        has_group,
+        dp_shard_size,
+        mesh_dims,
+    ) in results:
         assert data_rank == rank
         assert data_size == world_size
         assert has_group
@@ -168,7 +176,15 @@ def test_hsdp_ep_mesh_and_expert_replication_group() -> None:
         shard_size=2,
         replicate_size=2,
     )
-    for rank, data_rank, data_size, reported_world_size, has_group, dp_shard_size, mesh_dims in results:
+    for (
+        rank,
+        data_rank,
+        data_size,
+        reported_world_size,
+        has_group,
+        dp_shard_size,
+        mesh_dims,
+    ) in results:
         assert data_rank == rank
         assert data_size == world_size
         assert has_group

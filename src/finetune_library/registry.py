@@ -298,7 +298,7 @@ _SPECS = (
     ),
     # talkie-lm/talkie-1930-13b-base ships a raw PyTorch checkpoint, not a Transformers repo. This is
     # the HF conversion (remote code, trust_remote_code: true) made by
-    # training/talkie/hf/{convert.py,make_hf_cache.py}, which also places it in the HF cache
+    # a separate conversion script (not in this repo), which places it in the HF cache
     # as "local/talkie-1930-13b-base-hf"; the revision is that script's content hash, not a Hub commit.
     # 13.3B dense, 40 heads without GQA, 4,096-token context, no chat template (set model.chat_template).
     ModelSpec(

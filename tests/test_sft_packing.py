@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import torch
 import yaml
+from test_data import FakeTokenizer
 
 from finetune_library.config import ExperimentConfig
 from finetune_library.data import (
@@ -20,12 +21,13 @@ from finetune_library.data import (
     pack_whole_examples,
 )
 from finetune_library.packed_linear_attention import packed_boundaries
-from test_data import FakeTokenizer
 
 SFT_YAML = "configs/examples/qwen3-8b-sft-prompt-completion.yaml"
 
 
-def sft_config(tmp_path: Path | None = None, rows: list[dict[str, str]] | None = None, **data: Any) -> ExperimentConfig:
+def sft_config(
+    tmp_path: Path | None = None, rows: list[dict[str, str]] | None = None, **data: Any
+) -> ExperimentConfig:
     raw = yaml.safe_load(Path(SFT_YAML).read_text())
     raw["data"].pop("packing_isolation", None)
     raw["data"].update(data)
@@ -46,7 +48,9 @@ def example(index: int, length: int) -> dict[str, list[int]]:
 def split_window(window: dict[str, list[int]]) -> list[tuple[list[int], list[int]]]:
     """Recover (input_ids, labels) per example from position_ids restarts."""
     pieces: list[tuple[list[int], list[int]]] = []
-    for token, label, position in zip(window["input_ids"], window["labels"], window["position_ids"]):
+    for token, label, position in zip(
+        window["input_ids"], window["labels"], window["position_ids"]
+    ):
         if position == 0:
             pieces.append(([], []))
         pieces[-1][0].append(token)
@@ -110,7 +114,12 @@ def test_sft_overlength_examples_are_dropped_never_truncated(tmp_path: Path, pac
     else:
         examples = [(row["input_ids"], row["labels"]) for row in rows]
     assert sorted(len(ids) for ids, _ in examples) == [100, 300, 512]
-    assert stats == {"raw_records": 5, "dropped_overlength": 2, "longest_dropped_tokens": 700, "examples": 3}
+    assert stats == {
+        "raw_records": 5,
+        "dropped_overlength": 2,
+        "longest_dropped_tokens": 700,
+        "examples": 3,
+    }
     for ids, labels in examples:
         assert labels[-1] == FakeTokenizer.eos_token_id  # target end survives
 
@@ -137,7 +146,9 @@ def test_sft_unpacked_stays_unisolated_and_model_copy_cannot_bypass() -> None:
     unpacked = sft_config(packing=False)
     assert unpacked.data.packing_isolation == "none"
     assert unpacked.packing_isolation() == "none"
-    bypass = unpacked.model_copy(update={"data": unpacked.data.model_copy(update={"packing": True})})
+    bypass = unpacked.model_copy(
+        update={"data": unpacked.data.model_copy(update={"packing": True})}
+    )
     assert bypass.packing_isolation() == "attention"
 
 
@@ -153,17 +164,25 @@ def test_sft_rejects_chunking_and_flex_isolation() -> None:
 
 def test_cpt_cache_key_ignores_sft_only_field() -> None:
     config = ExperimentConfig.from_yaml("configs/models/qwen3-8b-cpt.yaml")
-    changed = config.model_copy(update={"data": config.data.model_copy(update={"sft_overlength": "error"})})
+    changed = config.model_copy(
+        update={"data": config.data.model_copy(update={"sft_overlength": "error"})}
+    )
     assert cache_key(config, FakeTokenizer()) == cache_key(changed, FakeTokenizer())
     sft = sft_config(packing=True)
-    sft_error = sft.model_copy(update={"data": sft.data.model_copy(update={"sft_overlength": "error"})})
+    sft_error = sft.model_copy(
+        update={"data": sft.data.model_copy(update={"sft_overlength": "error"})}
+    )
     assert cache_key(sft, FakeTokenizer()) != cache_key(sft_error, FakeTokenizer())
 
 
 def test_collator_flattens_packed_windows_and_masks_example_starts() -> None:
     windows = pack_whole_examples([example(0, 3), example(1, 2), example(2, 4)], max_length=5)
     batch = CausalCollator(FakeTokenizer(), max_length=5, packing_isolation="attention")(windows)
-    assert set(batch) == {"input_ids", "labels", "position_ids"}  # no attention_mask: packed mask is derived
+    assert set(batch) == {
+        "input_ids",
+        "labels",
+        "position_ids",
+    }  # no attention_mask: packed mask is derived
     pos = batch["position_ids"][0].tolist()
     labels = batch["labels"][0].tolist()
     starts = [i for i, p in enumerate(pos) if p == 0]
