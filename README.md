@@ -107,15 +107,15 @@ chat template, so use `text` or `prompt_completion` data with them.
 
 Other models need an entry in [`registry.py`](src/finetune_library/registry.py).
 
-## Troubleshooting
+## Good to know
 
-| Problem | Try |
-|---|---|
-| Out of memory | `runtime.gradient_checkpointing: true`, a smaller `training.per_device_batch_size`, or `distributed.strategy: fsdp` |
-| Model not found in the cache | run once with `HF_HUB_OFFLINE=0` |
-| Data file not found | keep it in the repository folder or set `SHARED_DIR` |
-| `messages` data fails on a base model | set `model.chat_template`; OLMo base models don't have one |
-| Prepared data is rejected as stale | the source file changed; delete its folder in `data.cache_dir` |
+- **Merge with `finetune-lib merge`, not PEFT's `merge_and_unload`,** for Gemma 4, Llama 3.2 and Qwen3 up to
+  4B. Their embedding and LM head share one matrix, and PEFT adds the adapter to it twice.
+- **The first DPO loss must be 0.6931 (ln 2).** The policy starts equal to its reference, so any other value
+  means the setup is wrong, not that training is off to a good start.
+- **Benchmark for at least 30 minutes.** Some kernels win a 50-step test and then slow down.
+- **Don't combine `torch_compile` with Liger kernels.** The combination can hang, so the library skips
+  compilation when Liger is active.
 
 ## Documentation
 
