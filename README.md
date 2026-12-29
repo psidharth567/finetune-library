@@ -87,11 +87,11 @@ The image includes FlashAttention 2 and 3. Choose with `runtime.attention`:
 |---|---|---|
 | `sdpa` | all | the default in most configs; uses PyTorch's built-in kernels |
 | `flash_attention_2` | RTX 30 series, A100 and newer | packed SFT and DPO, especially with long sequences |
-| `flash_attention_3` | H100 and H200 | Qwen3.5 |
+| `flash_attention_3` | H100 and H200 | the same as FlashAttention 2, on these GPUs; the default for Qwen3.5 |
 
 With packed data, `sdpa` builds a mask that grows with the square of the sequence length, and
-FlashAttention doesn't. Gemma 4 always needs `sdpa`, because its attention heads are too large for
-FlashAttention.
+FlashAttention doesn't. Both FlashAttention versions can be used with every model here except Gemma 4, whose
+attention heads are too large for them, so it needs `sdpa`.
 
 ## Try it without a GPU
 
