@@ -23,9 +23,7 @@ fits. On a consumer GPU, start with the 0.6B example:
 GPUS=0 HF_HUB_OFFLINE=0 scripts/run.sh configs/examples/qwen3-0.6b-sft.yaml train
 ```
 
-GeForce cards need driver 570 or newer. On GPUs other than H100 and H200, keep `runtime.attention: sdpa`,
-because some of the compiled kernels in the image are built only for those two. Qwen3.5-35B-A3B needs at
-least 4 GPUs.
+GeForce cards need driver 570 or newer. Qwen3.5-35B-A3B needs at least 4 H100 or H200 GPUs.
 
 ## Quick start
 
@@ -80,6 +78,20 @@ scripts/run.sh my-run.yaml train
 Keep configs and data inside the repository folder, or mount another folder with `SHARED_DIR=/path`.
 Unknown fields are errors. In SFT and DPO, examples that are too long are dropped and counted, never
 cut. For the best speed, start from the config for your model in [`configs/models/`](configs).
+
+## Attention kernels
+
+The image includes FlashAttention 2 and 3. Choose with `runtime.attention`:
+
+| Value | GPUs | Use it for |
+|---|---|---|
+| `sdpa` | all | the default in most configs; uses PyTorch's built-in kernels |
+| `flash_attention_2` | RTX 30 series, A100 and newer | packed SFT and DPO, especially with long sequences |
+| `flash_attention_3` | H100 and H200 | Qwen3.5 |
+
+With packed data, `sdpa` builds a mask that grows with the square of the sequence length, and
+FlashAttention doesn't. Gemma 4 always needs `sdpa`, because its attention heads are too large for
+FlashAttention.
 
 ## Try it without a GPU
 
